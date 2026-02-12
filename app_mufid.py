@@ -56,3 +56,10 @@ if st.button("Analyser le risque"):
         st.error("⚠️ RISQUE ÉLEVÉ : Ce client a une forte probabilité de quitter la microfinance.")
     else:
         st.success("✅ RISQUE FAIBLE : Ce client semble fidèle.")
+
+        # --- NOUVELLE FONCTIONNALITÉ (Branche feature-visualisation) ---
+st.divider()
+st.subheader("📋 Liste des Membres Prioritaires")
+# Afficher uniquement les clients avec un gros solde et un risque de Churn
+vip_prioritaires = df[(df['Solde_Moyen_FCFA'] > 1500000) & (df['Churn'] == 1)]
+st.table(vip_prioritaires[['Nom_Client', 'Solde_Moyen_FCFA', 'Agence']])

@@ -10,10 +10,15 @@ features = joblib.load('models/model_features.joblib')
 st.set_page_config(page_title="MUFID - Intelligence Client", layout="wide")
 
 st.title("🛡️ MUFID UNION : Système de Prévention de l'Attrition")
-st.markdown("Ce système utilise l'IA pour détecter les signaux faibles de départ des membres.")
+st.markdown("Ce système utilise l'IA pour transformer les données bancaires en décisions stratégiques.")
 
-# 2. CHARGEMENT DES DONNÉES POUR LES STATS
+# 2. CHARGEMENT ET PRÉPARATION DES DONNÉES
 df = pd.read_csv('data/mufid_advanced_data.csv')
+
+# Simulation des agences pour l'analyse macro (si non présentes dans le CSV)
+if 'Agence' not in df.columns:
+    agences_liste = ['Yaoundé-Centre', 'Douala-Akwa', 'Bafoussam', 'Bamenda', 'Garoua']
+    df['Agence'] = [agences_liste[i % 5] for i in range(len(df))]
 
 # --- SECTION 1 : VUE D'ENSEMBLE ---
 col1, col2, col3, col4 = st.columns(4)
@@ -22,10 +27,30 @@ col2.metric("Risque Moyen", f"{df['Churn'].mean()*100:.1f}%")
 col3.metric("Solde Moyen (FCFA)", f"{df['Solde_Actuel_FCFA'].mean():,.0f}")
 col4.metric("Inactivité > 30j", len(df[df['Derniere_Activite_Jours'] > 30]))
 
-# --- SECTION 2 : SIMULATEUR DE RISQUE INDIVIDUEL ---
+# --- SECTION 2 : IMPACT FINANCIER GLOBAL (Idée 1 - Analyse Macro) ---
+# Calcul de la perte potentielle par ligne (Solde x Risque)
+df['Perte_Potentielle'] = df['Solde_Actuel_FCFA'] * df['Churn'] 
+
 st.divider()
-st.subheader("🔍 Simulateur de Risque en Temps Réel")
-st.info("Modifiez les paramètres ci-dessous pour voir comment l'IA évalue le risque pour ce profil.")
+st.subheader("💰 Analyse de l'Exposition Financière")
+col_a, col_b = st.columns([1, 2])
+
+with col_a:
+    total_risque = df['Perte_Potentielle'].sum()
+    st.metric("Masse Monétaire à Risque", f"{total_risque:,.0f} FCFA", delta="Global", delta_color="inverse")
+    st.write("Ce montant représente le cumul des dépôts des clients identifiés comme étant en phase de départ.")
+
+with col_b:
+    perte_par_agence = df.groupby('Agence')['Perte_Potentielle'].sum().reset_index()
+    fig_perte = px.bar(perte_par_agence, x='Agence', y='Perte_Potentielle', 
+                       title="Perte Potentielle par Agence",
+                       color_discrete_sequence=['#e74c3c'])
+    st.plotly_chart(fig_perte, width='stretch')
+
+# --- SECTION 3 : SIMULATEUR DE RISQUE INDIVIDUEL (Idée 1 - Analyse Micro) ---
+st.divider()
+st.subheader("🔍 Simulateur de Risque & Conseil Stratégique")
+st.info("Modifiez les paramètres pour évaluer l'impact financier d'un membre spécifique.")
 
 with st.container():
     c1, c2, c3, c4 = st.columns(4)
@@ -40,23 +65,32 @@ with st.container():
     app = c7.selectbox("Utilise App Mobile ?", [0, 1], format_func=lambda x: "Oui" if x==1 else "Non")
     incident = c8.selectbox("Incident de Paiement ?", [0, 1], format_func=lambda x: "Oui" if x==1 else "Non")
 
-# Prédiction
+# Prédiction via le modèle chargé
 input_data = pd.DataFrame([[age, anc, solde, var_solde, nb_trans, recency, app, incident]], columns=features)
 prediction_proba = model.predict_proba(input_data)[0][1]
-prediction = model.predict(input_data)[0]
 
-st.write(f"### Score de risque : `{prediction_proba*100:.1f}%`")
+# Calculs financiers individuels
+perte_indiv = solde * prediction_proba
+cout_retention = solde * 0.05 # Estimation : 5% du solde pour retenir le client
 
-if prediction == 1:
-    st.error("🚨 ALERTE : Risque de départ critique détecté. Une action commerciale est recommandée.")
+st.write(f"### Probabilité de départ : `{prediction_proba*100:.1f}%`")
+
+m1, m2 = st.columns(2)
+with m1:
+    st.metric("Valeur à Risque", f"{perte_indiv:,.0f} FCFA", delta="-Risque", delta_color="inverse")
+with m2:
+    st.info(f"💡 **Conseil Rétention :** Un budget de **{cout_retention:,.0f} FCFA** (avantages, crédits) est justifiable pour sauver ce compte.")
+
+if prediction_proba > 0.5:
+    st.error("🚨 ALERTE : Risque élevé. Ce membre nécessite une intervention immédiate.")
 else:
-    st.success("✅ PROFIL STABLE : Le membre présente une faible probabilité de départ.")
+    st.success("✅ STABLE : Le comportement du membre est conforme aux profils fidèles.")
 
-# --- SECTION 3 : VISUALISATION COMPORTEMENTALE ---
+# --- SECTION 4 : VISUALISATION COMPORTEMENTALE ---
 st.divider()
-st.subheader("📊 Analyse Comportementale Globale")
-fig = px.scatter(df, x="Derniere_Activite_Jours", y="Variation_Solde_3M", 
+st.subheader("📊 Cartographie du Comportement Client")
+fig_scat = px.scatter(df, x="Derniere_Activite_Jours", y="Variation_Solde_3M", 
                  color="Churn", size="Solde_Actuel_FCFA",
-                 title="Relation Récence / Variation Solde / Churn",
+                 title="Relation Récence / Décapitalisation / Churn",
                  color_continuous_scale='RdYlGn_r')
-st.plotly_chart(fig, width='stretch')
+st.plotly_chart(fig_scat, width='stretch')
